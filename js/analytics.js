@@ -211,7 +211,7 @@ const Analytics = {
         reportEl.innerHTML = `<span class="report-loading">✨ Generating AI executive summary...</span>`;
 
         try {
-            const response = await fetch('http://localhost:3000/api/generate-report', {
+            const response = await fetch(`${GrievanceDesk.CONFIG.API_BASE_URL}/api/generate-report`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ stats: this.summary })
@@ -225,7 +225,7 @@ const Analytics = {
                 reportEl.textContent = 'AI report temporarily unavailable. Please ensure the backend server is running.';
             }
         } catch (e) {
-            reportEl.textContent = '⚠️ Connect the backend server (port 3000) to generate an AI-powered executive summary.';
+            reportEl.textContent = `⚠️ Connect the backend server (on ${GrievanceDesk.CONFIG.API_BASE_URL}) to generate an AI-powered executive summary.`;
         }
     }
 };

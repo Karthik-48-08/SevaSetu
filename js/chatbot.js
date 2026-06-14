@@ -117,7 +117,7 @@ const Chatbot = {
             const data = JSON.parse(localStorage.getItem('gd_data') || '{}');
             const complaints = (data.complaints || []).slice(0, 20);
 
-            const response = await fetch('http://localhost:3000/api/chat', {
+            const response = await fetch(`${GrievanceDesk.CONFIG.API_BASE_URL}/api/chat`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

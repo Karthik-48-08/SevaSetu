@@ -81,6 +81,7 @@ const Admin = {
                 <td>${scoreBadge}</td>
                 <td>
                     <span class="action-btn" onclick="Admin.viewComplaint('${c.id}')">View</span>
+                    ${c.fileName ? `<a href="${GrievanceDesk.CONFIG.API_BASE_URL}${c.fileName}" target="_blank" class="action-btn" style="background:#10b981">Evidence</a>` : ''}
                     ${c.officer === 'Unassigned' ? `<button class="assign-btn-small" onclick="Admin.openAssignModal('${c.id}')">Assign</button>` : ''}
                 </td>
             `;
@@ -100,6 +101,18 @@ const Admin = {
     setupEventListeners() {
         this.statusFilter.addEventListener('change', () => this.filterTable());
         this.searchInput.addEventListener('input', () => this.filterTable());
+        
+        const cSearch = document.getElementById('complaints-search-input');
+        if (cSearch) {
+            cSearch.addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase();
+                const rows = document.querySelectorAll('#all-complaints-tbody tr');
+                rows.forEach(row => {
+                    const text = row.innerText.toLowerCase();
+                    row.style.display = text.includes(term) ? '' : 'none';
+                });
+            });
+        }
         
         document.getElementById('logout-btn').addEventListener('click', () => GrievanceDesk.logout());
         
@@ -150,7 +163,7 @@ const Admin = {
             const complaint = complaints.find(c => c.id === complaintId);
             const officers = GrievanceDesk.getOfficers();
 
-            const response = await fetch('http://localhost:3000/api/recommend-officer', {
+            const response = await fetch(`${GrievanceDesk.CONFIG.API_BASE_URL}/api/recommend-officer`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ complaint, officers, allComplaints: complaints })
@@ -214,8 +227,177 @@ const Admin = {
 
     viewComplaint(id) {
         window.location.href = `track-complaint.html?id=${id}`;
+    },
+
+    /* ===== NEW MODULES ===== */
+    loadAllComplaints() {
+        const tbody = document.getElementById('all-complaints-tbody');
+        const complaints = GrievanceDesk.getComplaints();
+        tbody.innerHTML = '';
+        complaints.forEach(c => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td><strong>${c.id}</strong></td>
+                <td>${c.name}</td>
+                <td>${c.department}</td>
+                <td><span class="status-pill ${c.status.toLowerCase().replace(' ', '-')}">${c.status}</span></td>
+                <td>${c.dateSubmitted}</td>
+                <td><span class="action-btn" onclick="Admin.viewComplaint('${c.id}')">View</span></td>
+            `;
+            tbody.appendChild(row);
+        });
+    },
+
+    loadOfficersList() {
+        const grid = document.getElementById('officers-grid');
+        const officers = GrievanceDesk.getOfficers();
+        grid.innerHTML = '';
+        officers.forEach(o => {
+            const card = document.createElement('div');
+            card.className = 'directory-card';
+            card.innerHTML = `
+                <div class="card-top">
+                    <div class="card-avatar">${o.initials}</div>
+                    <div>
+                        <div class="card-title">${o.name}</div>
+                        <div class="card-subtitle">${o.department}</div>
+                    </div>
+                </div>
+                <div class="card-info">
+                    <div class="info-row"><span class="info-label">Email:</span><span class="info-value">${o.email}</span></div>
+                    <div class="info-row"><span class="info-label">Status:</span><span class="info-value" style="color:var(--success-green)">${o.status}</span></div>
+                </div>
+                <div class="card-actions">
+                    <div class="btn-icon-small edit">Edit</div>
+                    <div class="btn-icon-small view">Activity</div>
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    },
+
+    loadDepartmentsList() {
+        const grid = document.getElementById('departments-grid');
+        const departments = GrievanceDesk.getDepartments();
+        grid.innerHTML = '';
+        departments.forEach(d => {
+            const card = document.createElement('div');
+            card.className = 'directory-card';
+            card.innerHTML = `
+                <div class="card-top">
+                    <div class="card-avatar" style="background:#f0fdf4; color:var(--success-green)">${d.name.charAt(0)}</div>
+                    <div>
+                        <div class="card-title">${d.name}</div>
+                        <div class="card-subtitle">Head: ${d.head}</div>
+                    </div>
+                </div>
+                <div class="card-info">
+                    <div class="info-row"><span class="info-label">Staff Count:</span><span class="info-value">${d.count} Members</span></div>
+                    <div class="info-row"><span class="info-label">Status:</span><span class="info-value" style="color:var(--success-green)">${d.status}</span></div>
+                </div>
+                <div class="card-actions">
+                    <div class="btn-icon-small edit">Manage</div>
+                    <div class="btn-icon-small view">Analytics</div>
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    },
+
+    openOfficerModal() {
+        document.getElementById('officer-modal').classList.add('active');
+    },
+
+    closeOfficerModal() {
+        document.getElementById('officer-modal').classList.remove('active');
+    },
+
+    saveNewOfficer() {
+        const name = document.getElementById('off-name').value;
+        const dept = document.getElementById('off-dept').value;
+        const email = document.getElementById('off-email').value;
+
+        if (!name || !email) {
+            GrievanceDesk.showToast('Please fill all fields', 'error');
+            return;
+        }
+
+        const newOff = {
+            id: `OFF-${Math.floor(100 + Math.random() * 900)}`,
+            name,
+            department: dept,
+            email,
+            initials: name.split(' ').map(n => n[0]).join(''),
+            status: 'Active'
+        };
+
+        GrievanceDesk.saveOfficer(newOff);
+        GrievanceDesk.showToast('New officer added successfully!');
+        this.closeOfficerModal();
+        this.loadOfficersList();
+    },
+
+    openDeptModal() {
+        document.getElementById('dept-modal').classList.add('active');
+    },
+
+    closeDeptModal() {
+        document.getElementById('dept-modal').classList.remove('active');
+    },
+
+    saveNewDept() {
+        const name = document.getElementById('dept-name').value;
+        const head = document.getElementById('dept-head').value;
+
+        if (!name || !head) {
+            GrievanceDesk.showToast('Please fill all fields', 'error');
+            return;
+        }
+
+        const newDept = {
+            id: `DEPT-${Math.floor(100 + Math.random() * 900)}`,
+            name,
+            head,
+            count: 1,
+            status: 'Active'
+        };
+
+        GrievanceDesk.saveDepartment(newDept);
+        GrievanceDesk.showToast('Department created successfully!');
+        this.closeDeptModal();
+        this.loadDepartmentsList();
     }
 };
 
+// Global switchView function updated
+function switchView(view) {
+    const views = ['dashboard', 'analytics', 'complaints', 'officers', 'departments', 'settings'];
+    views.forEach(v => {
+        const el = document.getElementById('view-' + v);
+        if (el) el.style.display = v === view ? 'block' : 'none';
+    });
+
+    const titles = {
+        'dashboard': 'Dashboard',
+        'analytics': 'AI Analytics',
+        'complaints': 'All Complaints',
+        'officers': 'Manage Officers',
+        'departments': 'Departments',
+        'settings': 'Settings'
+    };
+    document.getElementById('page-title-text').textContent = titles[view];
+    
+    document.querySelectorAll('.sidebar-nav .nav-item').forEach(el => el.classList.remove('active'));
+    document.getElementById('nav-' + view).classList.add('active');
+
+    // Load data based on view
+    if (view === 'dashboard') Admin.loadDashboard();
+    if (view === 'analytics') typeof Analytics !== 'undefined' ? Analytics.init() : null;
+    if (view === 'complaints') Admin.loadAllComplaints();
+    if (view === 'officers') Admin.loadOfficersList();
+    if (view === 'departments') Admin.loadDepartmentsList();
+}
+
 document.addEventListener('DOMContentLoaded', () => Admin.init());
-window.Admin = Admin; // For onclick handlers
+window.Admin = Admin;
+window.switchView = switchView;

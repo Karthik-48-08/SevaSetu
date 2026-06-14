@@ -3,6 +3,8 @@ const cors = require('cors');
 const axios = require('axios');
 const { GoogleGenAI } = require('@google/genai');
 const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const app = express();
@@ -18,6 +20,58 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 // Middleware
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Ensure data file and uploads folder exist
+const DATA_FILE = path.join(__dirname, 'database.json');
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
+
+if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR);
+if (!fs.existsSync(DATA_FILE)) {
+    fs.writeFileSync(DATA_FILE, JSON.stringify({
+        complaints: [],
+        officers: [],
+        departments: [],
+        settings: { portalName: "SevaSetu Portal", thresholdDays: 3 }
+    }, null, 2));
+}
+
+// Multer storage config
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, UPLOADS_DIR),
+    filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+    }
+});
+const upload = multer({ storage: storage });
+
+// Database Endpoints
+app.get('/api/data', (req, res) => {
+    try {
+        const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+        res.json({ success: true, data });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to read database' });
+    }
+});
+
+app.post('/api/data', (req, res) => {
+    try {
+        fs.writeFileSync(DATA_FILE, JSON.stringify(req.body, null, 2));
+        res.json({ success: true, message: 'Database updated' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to save database' });
+    }
+});
+
+app.post('/api/upload', upload.single('file'), (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
+    res.json({ 
+        success: true, 
+        filePath: `/uploads/${req.file.filename}`
+    });
+});
 
 // GET / - Health check
 app.get('/', (req, res) => {

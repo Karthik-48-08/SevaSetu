@@ -83,10 +83,17 @@ const SEED_DATA = {
         }
     ],
     officers: [
-        { name: "Ramesh Kumar", department: "Water Board", email: "ramesh@gov.in", initials: "RK" },
-        { name: "Suresh Singh", department: "Electricity", email: "suresh@gov.in", initials: "SS" },
-        { name: "Anita Verma", department: "Roads & Transport", email: "anita@gov.in", initials: "AV" },
-        { name: "Deepak Mishra", department: "Municipal Services", email: "deepak@gov.in", initials: "DM" }
+        { id: "OFF-001", name: "Ramesh Kumar", department: "Water Board", email: "ramesh@gov.in", initials: "RK", status: "Active" },
+        { id: "OFF-002", name: "Suresh Singh", department: "Electricity", email: "suresh@gov.in", initials: "SS", status: "Active" },
+        { id: "OFF-003", name: "Anita Verma", department: "Roads & Transport", email: "anita@gov.in", initials: "AV", status: "Active" },
+        { id: "OFF-004", name: "Deepak Mishra", department: "Municipal Services", email: "deepak@gov.in", initials: "DM", status: "Active" }
+    ],
+    departments: [
+        { id: "DEPT-001", name: "Water Board", head: "Ramesh Kumar", count: 12, status: "Active" },
+        { id: "DEPT-002", name: "Electricity", head: "Suresh Singh", count: 8, status: "Active" },
+        { id: "DEPT-003", name: "Roads & Transport", head: "Anita Verma", count: 15, status: "Active" },
+        { id: "DEPT-004", name: "Municipal Services", head: "Deepak Mishra", count: 20, status: "Active" },
+        { id: "DEPT-005", name: "Public Health", head: "Dr. Reddy", count: 10, status: "Active" }
     ],
     auth: {
         admin: { email: "admin@gov.in", password: "admin123", name: "System Admin" },
@@ -97,151 +104,121 @@ const SEED_DATA = {
 /* ===== CORE UTILITIES ===== */
 const GrievanceDesk = {
     CONFIG: {
-        API_BASE_URL: 'http://192.168.1.35:3002' // Set to laptop IP for mobile testing on same Wi-Fi
+        API_BASE_URL: 'http://localhost:3002' // Switched to localhost for desktop dev
     },
-    init() {
-        let existingData = localStorage.getItem('gd_data');
-        if (!existingData) {
+
+    async init() {
+        // 1. Try to load from Backend
+        await this.loadFromBackend();
+
+        // 2. Fallback to SEED if nothing exists
+        let data = localStorage.getItem('gd_data');
+        if (!data || data === '{}') {
             localStorage.setItem('gd_data', JSON.stringify(SEED_DATA));
-        } else {
-            // Force update for testing if aiData doesn't exist
-            let parsed = JSON.parse(existingData);
-            if (parsed.complaints && parsed.complaints.length > 0 && !parsed.complaints[0].aiData) {
-                localStorage.setItem('gd_data', JSON.stringify(SEED_DATA));
-            }
+            await this.syncWithBackend();
         }
+
         this.setupNavbar();
         this.initLoginModals();
         this.initAnimations();
     },
 
-    initLoginModals() {
-        let modal = document.getElementById('login-modal');
-        
-        // Inject modal if missing
-        if (!modal) {
-            const modalHTML = `
-                <div id="login-modal" class="modal-overlay">
-                    <div class="modal-card">
-                        <div class="modal-header">
-                            <h2 id="modal-title">Staff Login</h2>
-                            <button class="close-modal">&times;</button>
-                        </div>
-                        <form id="login-form">
-                            <div class="form-group">
-                                <label class="label-text">Email Address</label>
-                                <input type="email" id="login-email" placeholder="Enter your email" required>
-                            </div>
-                            <div class="form-group">
-                                <label class="label-text">Password</label>
-                                <input type="password" id="login-password" placeholder="Enter your password" required>
-                            </div>
-                            <button type="submit" class="btn-primary" style="width: 100%; margin-top: 10px;">Login</button>
-                        </form>
-                    </div>
-                </div>
-            `;
-            document.body.insertAdjacentHTML('beforeend', modalHTML);
-            modal = document.getElementById('login-modal');
-        }
-
-        const title = document.getElementById('modal-title');
-        const form = document.getElementById('login-form');
-        const closeBtn = modal.querySelector('.close-modal');
-        const officerBtn = document.getElementById('officer-login-btn');
-        const adminBtn = document.getElementById('admin-login-btn');
-        
-        let currentRole = '';
-
-        if (officerBtn) {
-            officerBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                currentRole = 'officer';
-                if (title) title.innerText = 'Officer Login';
-                modal.classList.add('active');
-            });
-        }
-
-        if (adminBtn) {
-            adminBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                currentRole = 'admin';
-                if (title) title.innerText = 'Admin Login';
-                modal.classList.add('active');
-            });
-        }
-
-        if (closeBtn) {
-            closeBtn.addEventListener('click', () => {
-                modal.classList.remove('active');
-            });
-        }
-
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) modal.classList.remove('active');
-        });
-
-        if (form) {
-            form.addEventListener('submit', (e) => {
-                e.preventDefault();
-                const email = document.getElementById('login-email').value;
-                const password = document.getElementById('login-password').value;
-                const data = this.getData();
-
-                if (currentRole === 'admin') {
-                    if (email === data.auth.admin.email && password === data.auth.admin.password) {
-                        sessionStorage.setItem('gd_user', JSON.stringify({ role: 'admin', name: data.auth.admin.name }));
-                        window.location.href = 'admin-dashboard.html?v=3';
-                    } else {
-                        this.showToast('Invalid admin credentials', 'error');
-                    }
-                } else {
-                    if (email === data.auth.officer.email && password === data.auth.officer.password) {
-                        sessionStorage.setItem('gd_user', JSON.stringify({ role: 'officer', name: data.auth.officer.name, department: data.auth.officer.department }));
-                        window.location.href = 'officer-dashboard.html?v=3';
-                    } else {
-                        this.showToast('Invalid officer credentials', 'error');
-                    }
+    async loadFromBackend() {
+        try {
+            const response = await fetch(`${this.CONFIG.API_BASE_URL}/api/data`);
+            if (response.ok) {
+                const result = await response.json();
+                if (result.success) {
+                    localStorage.setItem('gd_data', JSON.stringify(result.data));
+                    console.log('✅ Synchronized with JSON Cloud Database');
+                    return true;
                 }
+            }
+        } catch (e) {
+            console.warn('⚠️ Offline Mode: Backend not reachable');
+        }
+        return false;
+    },
+
+    async syncWithBackend() {
+        try {
+            const data = JSON.parse(localStorage.getItem('gd_data'));
+            await fetch(`${this.CONFIG.API_BASE_URL}/api/data`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
             });
+        } catch (e) {
+            console.warn('⚠️ Sync failed: Saved to local memory only');
         }
     },
 
     getData() {
-        return JSON.parse(localStorage.getItem('gd_data'));
+        return JSON.parse(localStorage.getItem('gd_data') || '{}');
     },
 
     saveData(data) {
         localStorage.setItem('gd_data', JSON.stringify(data));
+        this.syncWithBackend();
     },
 
     getComplaints() {
-        return this.getData().complaints;
+        return this.getData().complaints || [];
     },
 
     saveComplaint(complaint) {
         const data = this.getData();
         const index = data.complaints.findIndex(c => c.id === complaint.id);
-        if (index > -1) {
-            data.complaints[index] = complaint;
-        } else {
-            data.complaints.unshift(complaint);
-        }
+        if (index > -1) data.complaints[index] = complaint;
+        else data.complaints.unshift(complaint);
         this.saveData(data);
     },
 
     getOfficers() {
-        return this.getData().officers;
+        return this.getData().officers || [];
+    },
+
+    saveOfficer(officer) {
+        const data = this.getData();
+        const index = data.officers.findIndex(o => o.id === officer.id);
+        if (index > -1) data.officers[index] = officer;
+        else data.officers.unshift(officer);
+        this.saveData(data);
+    },
+
+    getDepartments() {
+        return this.getData().departments || [];
+    },
+
+    saveDepartment(dept) {
+        const data = this.getData();
+        const index = data.departments.findIndex(d => d.id === dept.id);
+        if (index > -1) data.departments[index] = dept;
+        else data.departments.unshift(dept);
+        this.saveData(data);
+    },
+
+    async uploadFile(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+            const response = await fetch(`${this.CONFIG.API_BASE_URL}/api/upload`, {
+                method: 'POST',
+                body: formData
+            });
+            const result = await response.json();
+            return result.success ? result.filePath : null;
+        } catch (e) {
+            console.error('Upload Error:', e);
+            return null;
+        }
     },
 
     showToast(message, type = 'success') {
         const container = document.getElementById('toast-container') || this.createToastContainer();
         const toast = document.createElement('div');
         toast.className = `toast ${type}`;
-        toast.innerHTML = `
-            <span>${type === 'success' ? '✅' : '❌'}</span>
-            <span>${message}</span>
-        `;
+        toast.innerHTML = `<span>${type === 'success' ? '✅' : '❌'}</span> <span>${message}</span>`;
         container.appendChild(toast);
         setTimeout(() => {
             toast.style.opacity = '0';
@@ -261,41 +238,30 @@ const GrievanceDesk = {
         const toggle = document.querySelector('.mobile-toggle');
         const links = document.querySelector('.nav-links');
         if (toggle && links) {
-            toggle.addEventListener('click', () => {
-                links.classList.toggle('active');
-            });
+            toggle.addEventListener('click', () => links.classList.toggle('active'));
         }
     },
 
     initAnimations() {
-        const observerOptions = {
-            threshold: 0.1
-        };
-
         const observer = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add('visible');
-                }
+                if (entry.isIntersecting) entry.target.classList.add('visible');
             });
-        }, observerOptions);
-
+        }, { threshold: 0.1 });
         document.querySelectorAll('.fade-in').forEach(el => observer.observe(el));
     },
 
     formatDate(dateStr) {
-        const options = { day: 'numeric', month: 'long', year: 'numeric' };
-        return new Date(dateStr).toLocaleDateString('en-IN', options);
+        return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
     },
 
     generateID() {
         return `GD-2024-${Math.floor(10000 + Math.random() * 90000)}`;
     },
 
-    // Auth Utilities
     checkAuth(role) {
         const user = JSON.parse(sessionStorage.getItem('gd_user'));
-        if (!user || user.role !== role) {
+        if (!user || (role && user.role !== role)) {
             window.location.href = 'index.html';
             return null;
         }
@@ -305,6 +271,35 @@ const GrievanceDesk = {
     logout() {
         sessionStorage.removeItem('gd_user');
         window.location.href = 'index.html';
+    },
+
+    initLoginModals() {
+        let modal = document.getElementById('login-modal');
+        if (!modal) return;
+        const form = document.getElementById('login-form');
+        const officerBtn = document.getElementById('officer-login-btn');
+        const adminBtn = document.getElementById('admin-login-btn');
+        const closeBtn = modal.querySelector('.close-modal');
+        let currentRole = '';
+
+        if (officerBtn) officerBtn.onclick = () => { currentRole = 'officer'; modal.classList.add('active'); };
+        if (adminBtn) adminBtn.onclick = () => { currentRole = 'admin'; modal.classList.add('active'); };
+        if (closeBtn) closeBtn.onclick = () => modal.classList.remove('active');
+        
+        form.onsubmit = (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const pass = document.getElementById('login-password').value;
+            const data = this.getData();
+            const user = (currentRole === 'admin') ? data.auth.admin : data.auth.officer;
+
+            if (email === user.email && pass === user.password) {
+                sessionStorage.setItem('gd_user', JSON.stringify({ role: currentRole, ...user }));
+                window.location.href = currentRole === 'admin' ? 'admin-dashboard.html' : 'officer-dashboard.html';
+            } else {
+                this.showToast('Invalid credentials', 'error');
+            }
+        };
     }
 };
 

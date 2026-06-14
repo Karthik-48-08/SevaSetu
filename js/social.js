@@ -93,6 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderFeed(grievances, platform = 'all') {
+        localStorage.setItem('social_posts_cache', JSON.stringify(grievances));
         socialFeed.innerHTML = '';
         
         const filteredPosts = platform === 'all' 
@@ -185,5 +186,53 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function convertToOfficial(id) {
-    alert(`Complaint ${id} has been converted to an Official Grievance ID. An officer will be notified.`);
+    const socialFeed = document.getElementById('social-feed');
+    // Find the post in the mock data or DOM
+    // For simplicity, we'll recreate it from the card or just use a generic conversion
+    const posts = JSON.parse(localStorage.getItem('social_posts_cache') || '[]');
+    const post = posts.find(p => p.id === id);
+
+    if (!post) {
+        GrievanceDesk.showToast('Post data not found!', 'error');
+        return;
+    }
+
+    const complaintID = GrievanceDesk.generateID();
+    const today = new Date().toISOString().split('T')[0];
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newComplaint = {
+        id: complaintID,
+        name: post.user,
+        mobile: "0000000000", // Default for social conversion
+        email: "social@converted.gov.in",
+        department: post.ai_category.split(' ')[0], // Simple extraction
+        area: post.ai_location,
+        description: `[CONVERTED FROM SOCIAL MEDIA] ${post.text}`,
+        fileName: "",
+        status: 'Received',
+        priority: post.ai_severity || 'Medium',
+        dateSubmitted: today,
+        officer: 'Unassigned',
+        aiData: {
+            aiAnalysis: post.ai_summary,
+            aiClassification: post.ai_category,
+            aiClusteringTag: post.ai_category,
+            aiPriorityScore: post.ai_severity === 'Critical' ? 10 : (post.ai_severity === 'High' ? 8 : 5),
+            aiPriorityLevel: post.ai_severity
+        },
+        timeline: [
+            { status: 'Received', date: today, time: time, note: `Converted from ${post.platform} post.` }
+        ],
+        expectedResolution: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    };
+
+    GrievanceDesk.saveComplaint(newComplaint);
+    GrievanceDesk.showToast(`Social post converted! New ID: ${complaintID}`);
+    
+    // Disable the button to prevent duplicate conversion
+    const btn = event.target;
+    btn.innerText = '✅ Converted';
+    btn.disabled = true;
+    btn.style.opacity = '0.7';
 }

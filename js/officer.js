@@ -68,7 +68,8 @@ const Officer = {
                 <td><span class="priority-pill ${c.priority.toLowerCase()}">${c.priority}</span></td>
                 <td><span class="status-pill ${c.status.toLowerCase().replace(' ', '-')}">${c.status}</span></td>
                 <td>
-                    <span class="action-link" onclick="Officer.openDetailPanel('${c.id}')">View Details</span>
+                    <span class="action-link" onclick="Officer.openDetailPanel('${c.id}')">Details</span>
+                    ${c.fileName ? `<a href="${GrievanceDesk.CONFIG.API_BASE_URL}${c.fileName}" target="_blank" class="action-link" style="color:#10b981; margin-left:10px;">Evidence</a>` : ''}
                 </td>
             `;
             this.tbody.appendChild(row);
@@ -122,6 +123,16 @@ const Officer = {
         document.getElementById('detail-desc').innerText = complaint.description;
         document.getElementById('detail-area').innerText = complaint.area;
         document.getElementById('detail-date').innerText = GrievanceDesk.formatDate(complaint.dateSubmitted);
+        
+        // Image Preview
+        const imgContainer = document.getElementById('evidence-container');
+        const imgEl = document.getElementById('detail-evidence');
+        if (complaint.fileName) {
+            imgContainer.style.display = 'block';
+            imgEl.src = `${GrievanceDesk.CONFIG.API_BASE_URL}${complaint.fileName}`;
+        } else {
+            imgContainer.style.display = 'none';
+        }
         
         // Update status select
         document.getElementById('update-status-select').value = complaint.status === 'Resolved' ? 'Resolved' : 'In Progress';

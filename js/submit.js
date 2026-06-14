@@ -266,7 +266,7 @@ const SubmitPage = {
 
             try {
                 // Call Backend AI Endpoint
-                const response = await fetch('http://localhost:3000/api/analyze-complaint', {
+                const response = await fetch(`${GrievanceDesk.CONFIG.API_BASE_URL}/api/analyze-complaint`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -300,7 +300,7 @@ const SubmitPage = {
             btnText.innerText = 'Checking for duplicates...';
             try {
                 const existingComplaints = GrievanceDesk.getComplaints();
-                const dupResponse = await fetch('http://localhost:3000/api/detect-duplicate', {
+                const dupResponse = await fetch(`${GrievanceDesk.CONFIG.API_BASE_URL}/api/detect-duplicate`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -326,6 +326,12 @@ const SubmitPage = {
             const today = new Date().toISOString().split('T')[0];
             const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+            btnText.innerText = 'Uploading evidence...';
+            let uploadedPath = "";
+            if (file) {
+                uploadedPath = await GrievanceDesk.uploadFile(file);
+            }
+
             btnText.innerText = 'Saving complaint...';
             const newComplaint = {
                 id: complaintID,
@@ -335,7 +341,7 @@ const SubmitPage = {
                 department: dept,
                 area,
                 description: inputType === 'text' ? desc : `[${inputType.toUpperCase()} UPLOADED]`,
-                fileName: file ? file.name : '',
+                fileName: uploadedPath || "",
                 status: 'Received',
                 priority: aiData.aiPriorityLevel || 'Medium',
                 dateSubmitted: today,
